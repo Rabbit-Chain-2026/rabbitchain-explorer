@@ -1,6 +1,6 @@
-# zero-explore frontend
+# rabbitchain-explorer frontend
 
-ZeroChain 区块浏览器前端（React + Vite）。
+RabbitChain 区块浏览器前端（React + Vite）。
 
 > 生产部署时，前端会先构建到 `dist/`，再由 `../backend` 统一托管（`/` + 前端路由 + `/api/*`）。
 
@@ -9,7 +9,7 @@ ZeroChain 区块浏览器前端（React + Vite）。
 本项目存在 `package-lock.json`，请使用 `npm`：
 
 ```bash
-cd /root/workspaces/blockchain/zero-explore/frontend
+cd /home/de/works/RabbitChain-workspaces/rabbitchain-explorer/frontend
 npm install
 ```
 
@@ -48,4 +48,3 @@ npm run qa:pages
 ```bash
 output/playwright/frontend-smoke/
 ```
-

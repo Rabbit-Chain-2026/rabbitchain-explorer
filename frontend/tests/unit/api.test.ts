@@ -22,8 +22,8 @@ describe('api client', () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
         kind: 'address',
-        primary_id: 'ZER0x1111111111111111111111111111111111111111',
-        canonical_route: '/accounts/ZER0x1111111111111111111111111111111111111111',
+        primary_id: '0x1111111111111111111111111111111111111111',
+        canonical_route: '/accounts/0x1111111111111111111111111111111111111111',
         value: { ok: true }
       })
     )
@@ -43,7 +43,7 @@ describe('api client', () => {
       .mockResolvedValueOnce(jsonResponse({ source: 'rpc', block: { number: '0x2f' } }))
       .mockResolvedValueOnce(
         jsonResponse({
-          address: 'ZER0x1111111111111111111111111111111111111111',
+          address: '0x1111111111111111111111111111111111111111',
           balance_hex: '0x0',
           nonce_hex: '0x0',
           tx_count_hex: '0x0',
@@ -53,11 +53,11 @@ describe('api client', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await api.blockByNumber('latest/finalized')
-    await api.account('ZER0x1111111111111111111111111111111111111111')
+    await api.account('0x1111111111111111111111111111111111111111')
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/blocks/latest%2Ffinalized')
     expect(fetchMock.mock.calls[1]?.[0]).toBe(
-      '/api/accounts/ZER0x1111111111111111111111111111111111111111'
+      '/api/accounts/0x1111111111111111111111111111111111111111'
     )
   })
 
@@ -99,7 +99,7 @@ describe('api client', () => {
           mining: true,
           hashrate: '0x0',
           gas_price: '0x1',
-          coinbase: 'ZER0x1111111111111111111111111111111111111111'
+          coinbase: '0x1111111111111111111111111111111111111111'
         })
       )
     vi.stubGlobal('fetch', fetchMock)

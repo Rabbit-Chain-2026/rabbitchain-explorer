@@ -22,7 +22,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     // Keep logging local to avoid hard dependency on external telemetry.
     // eslint-disable-next-line no-console
-    console.error("[zero-explorer-frontend] render crash", error, errorInfo);
+    console.error("[rabbitchain-explorer-frontend] render crash", error, errorInfo);
   }
 
   private reload = () => {

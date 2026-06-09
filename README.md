@@ -1,6 +1,6 @@
-# zero-explore
+# rabbitchain-explorer
 
-ZeroChain 区块浏览器（前后端一体部署）。
+RabbitChain 区块浏览器（前后端一体部署）。
 
 ## 目录
 
@@ -22,10 +22,10 @@ ZeroChain 区块浏览器（前后端一体部署）。
 
 ## 快速启动（推荐）
 
-先确认 ZeroChain 节点 RPC 可用（默认 `http://127.0.0.1:19545`）。
+先确认 RabbitChain 节点 RPC 可用（默认 `http://127.0.0.1:19545`）。
 
 ```bash
-cd /root/workspaces/blockchain/zero-explore
+cd /home/de/works/RabbitChain-workspaces/rabbitchain-explorer
 ./scripts/run_lan_explorer.sh
 ```
 
@@ -38,17 +38,17 @@ cd /root/workspaces/blockchain/zero-explore
 
 ## 可选环境变量
 
-- `ZERO_RPC_URL`：节点 RPC 地址（默认 `http://127.0.0.1:19545`）
-- `ZERO_EXPLORER_BACKEND_BIND`：后端监听地址（默认 `0.0.0.0:19080`）
-- `ZERO_EXPLORER_FRONTEND_DIST`：静态资源目录（默认 `frontend/dist`）
-- `ZERO_EXPLORER_STATE_FILE`：浏览器状态持久化文件路径
+- `RABBIT_RPC_URL`：节点 RPC 地址（默认 `http://127.0.0.1:19545`）
+- `RABBIT_EXPLORER_BACKEND_BIND`：后端监听地址（默认 `0.0.0.0:19080`）
+- `RABBIT_EXPLORER_FRONTEND_DIST`：静态资源目录（默认 `frontend/dist`）
+- `RABBIT_EXPLORER_STATE_FILE`：浏览器状态持久化文件路径
 
 ## 前端 Playwright 巡检（Mock API）
 
 在 `frontend` 目录下可以执行一键 QA：
 
 ```bash
-cd /root/workspaces/blockchain/zero-explore/frontend
+cd /home/de/works/RabbitChain-workspaces/rabbitchain-explorer/frontend
 npm run qa:pages
 ```
 
@@ -97,9 +97,9 @@ QA_OUTPUT_DIR=../output/playwright/custom-smoke npm run qa:pages
 
 ## 新增能力（对齐 Etherscan 常用视图）
 
-- 历史区块查询：后端已切换到链上 `zero_getBlockByNumber / zero_getBlocksRange`，不再只看 latest block。
+- 历史区块查询：后端已切换到链上 `rabbit_getBlockByNumber / rabbit_getBlocksRange`，不再只看 latest block。
 - 统计总览：`/api/overview` 聚合链高、24h 出块、平均出块间隔、活跃矿工与最近计算交易总量。
 - 矿工视图：`/api/miners` 与 `/api/miners/:address` 支持矿工榜单和单矿工出块明细。
 - 地址出块视图：`/api/accounts/:address/blocks` 可直接查看地址在窗口内的出块记录。
 - 地址交易视图：`/api/accounts/:address/txs` 当前会透传链上 `unsupported` 状态，等待 compute-only 地址索引补齐。
-- 最近交易视图：`/api/txs/recent` 使用链上 `zero_listOperations`（compute-only）。若节点不支持该 RPC，将直接返回 `rpc_error`（fail-fast）。
+- 最近交易视图：`/api/txs/recent` 使用链上 `rabbit_listOperations`（compute-only）。若节点不支持该 RPC，将直接返回 `rpc_error`（fail-fast）。

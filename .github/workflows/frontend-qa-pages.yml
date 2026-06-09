@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zero-explore-frontend-qa-pages-${{ github.ref }}
+  group: rabbitchain-explorer-frontend-qa-pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

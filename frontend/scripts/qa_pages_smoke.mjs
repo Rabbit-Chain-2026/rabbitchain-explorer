@@ -54,8 +54,8 @@ async function captureMetrics(page) {
 
 async function runRaceChecks(page, results) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const OLD_ADDR = 'ZER0x1111111111111111111111111111111111111111';
-  const NEW_ADDR = 'ZER0x2222222222222222222222222222222222222222';
+  const OLD_ADDR = '0x1111111111111111111111111111111111111111';
+  const NEW_ADDR = '0x2222222222222222222222222222222222222222';
 
   await page.route('**/api/network/health', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ backend_ok: true, rpc_ok: true, rpc_latency_ms: 1, checked_at_unix: 1773032000, detail: 'ok' }) });
@@ -125,7 +125,7 @@ async function runRaceChecks(page, results) {
           timestamp: 1773032000,
           difficulty: '0x1',
           nonce: 1,
-          miner: 'ZER0x526Dc404e751C7d52F6fFF75d563d8D0857C94E9',
+          miner: '0x526Dc404e751C7d52F6fFF75d563d8D0857C94E9',
           tx_count: pageNum,
           extra_data: null,
         }],
@@ -144,7 +144,7 @@ async function runRaceChecks(page, results) {
         number: number === '2' ? '0x2' : '0x9',
         hash: `0x${number.repeat(64).slice(0, 64)}`,
         parent_hash: `0x${'b'.repeat(64)}`,
-        coinbase: 'ZER0x526Dc404e751C7d52F6fFF75d563d8D0857C94E9',
+        coinbase: '0x526Dc404e751C7d52F6fFF75d563d8D0857C94E9',
         timestamp: 1773032000,
         difficulty: '0x1',
         nonce: 1,
@@ -214,7 +214,7 @@ async function runRaceChecks(page, results) {
 
 async function runDetailChecks(page, results) {
   const hash64 = (char) => `0x${char.repeat(64)}`;
-  const miner = 'ZER0x526Dc404e751C7d52F6fFF75d563d8D0857C94E9';
+  const miner = '0x526Dc404e751C7d52F6fFF75d563d8D0857C94E9';
 
   await page.route('**/api/network/health', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ backend_ok: true, rpc_ok: true, rpc_latency_ms: 1, checked_at_unix: 1773033000, detail: 'ok' }) });
@@ -240,7 +240,7 @@ async function runDetailChecks(page, results) {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ domain_id: id, name: 'main', vm: 'wasm', public: true }) });
   });
   await page.route('**/api/txs/recent?**', async (route) => {
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ page: 1, limit: 20, total: 1, has_more: false, items: [{ tx_hash: hash64('a'), kind: 'transfer', from: miner, to: 'ZER0x1111111111111111111111111111111111111111', value: '0x64', timestamp: 1773033000, result: { ok: true } }] }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ page: 1, limit: 20, total: 1, has_more: false, items: [{ tx_hash: hash64('a'), kind: 'transfer', from: miner, to: '0x1111111111111111111111111111111111111111', value: '0x64', timestamp: 1773033000, result: { ok: true } }] }) });
   });
   await page.route('**/api/miners?**', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ latest_block: 9, lookback_blocks: 2000, unique_miners: 1, items: [{ address: miner, blocks_mined: 9, first_block: 1, last_block: 9, last_seen_unix: 1773033000, share_of_window: 0.9 }] }) });
@@ -252,9 +252,9 @@ async function runDetailChecks(page, results) {
   const checks = [
     { key: 'compute', url: `${BASE_URL}/compute/${hash64('c')}`, expect: ['Compute Operation Result', hash64('c')] },
     { key: 'tx', url: `${BASE_URL}/tx/${hash64('b')}`, expect: ['Operation', hash64('b')] },
-    { key: 'object', url: `${BASE_URL}/objects/${hash64('e')}`, expect: ['Object (zero_getObject)', hash64('e')] },
-    { key: 'output', url: `${BASE_URL}/outputs/${hash64('f')}`, expect: ['Output (zero_getOutput)', hash64('f')] },
-    { key: 'domain', url: `${BASE_URL}/domains/7`, expect: ['Domain (zero_getDomain)', 'main'] },
+    { key: 'object', url: `${BASE_URL}/objects/${hash64('e')}`, expect: ['Object (rabbit_getObject)', hash64('e')] },
+    { key: 'output', url: `${BASE_URL}/outputs/${hash64('f')}`, expect: ['Output (rabbit_getOutput)', hash64('f')] },
+    { key: 'domain', url: `${BASE_URL}/domains/7`, expect: ['Domain (rabbit_getDomain)', 'main'] },
     { key: 'txs', url: `${BASE_URL}/txs`, expect: ['Recent Operations', 'transfer'] },
     { key: 'miners', url: `${BASE_URL}/miners`, expect: ['Miner Leaderboard', '90.00%', 'latest=9'] },
     { key: 'miner-detail', url: `${BASE_URL}/miners/${miner}`, expect: [`Miner ${miner}`, 'blocks_mined'] },

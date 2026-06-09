@@ -28,9 +28,9 @@ export function toRelativeTime(timestamp?: number | null): string {
 
 export function isAddressLike(value: string): boolean {
   return (
-    value.startsWith("ZER0x") &&
-    value.length === 45 &&
-    [...value.slice(5)].every((c) => /[0-9a-fA-F]/.test(c))
+    value.startsWith("0x") &&
+    value.length === 42 &&
+    [...value.slice(2)].every((c) => /[0-9a-fA-F]/.test(c))
   );
 }
 

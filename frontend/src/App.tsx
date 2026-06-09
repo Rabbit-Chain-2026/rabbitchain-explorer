@@ -101,7 +101,7 @@ function HeroSearch({ smartRedirect = false }: { smartRedirect?: boolean }) {
     <section className="hero">
       <div className="hero-inner">
         <div className="hero-left">
-          <div className="hero-title">The ZeroChain Blockchain Explorer</div>
+          <div className="hero-title">The RabbitChain Blockchain Explorer</div>
           <form className="hero-search" onSubmit={onSubmit}>
             <select defaultValue="all" aria-label="filter">
               <option value="all">All Filters</option>
@@ -236,7 +236,7 @@ function HomeTxRows({ items }: { items: RecentComputeItem[] }) {
             <div className="row-top">
               <span className={x.success ? "ok" : "bad"}>{x.success ? "Success" : "Failed"}</span>
             </div>
-            <div className="row-sub">via zero_getComputeTxResult</div>
+            <div className="row-sub">via rabbit_getComputeTxResult</div>
           </div>
           <div className="amount-pill">tx</div>
         </div>
@@ -702,7 +702,7 @@ function AccountPage() {
   return (
     <>
       <SearchBar smartRedirect />
-      <Section title="Address Overview (zero_getAccount)">
+      <Section title="Address Overview (rabbit_getAccount)">
         {error ? <div className="error">{error}</div> : null}
         {data ? (
           <KeyValueGrid
@@ -716,7 +716,7 @@ function AccountPage() {
         ) : null}
       </Section>
 
-      <Section title="UTXOs (zero_getUtxos)">
+      <Section title="UTXOs (rabbit_getUtxos)">
         <div className="json-box">
           <pre>{JSON.stringify(data?.utxos ?? [], null, 2)}</pre>
         </div>
@@ -814,7 +814,7 @@ function ComputeTxPage() {
   return (
     <>
       <SearchBar smartRedirect />
-      <Section title="Compute Operation Result (zero_getComputeTxResult)">
+      <Section title="Compute Operation Result (rabbit_getComputeTxResult)">
         {error ? <div className="error">{error}</div> : null}
         {data ? (
           <>
@@ -903,7 +903,7 @@ function ObjectPage() {
   return (
     <>
       <SearchBar smartRedirect />
-      <Section title="Object (zero_getObject)">
+      <Section title="Object (rabbit_getObject)">
         {error ? <div className="error">{error}</div> : null}
         {data ? (
           <>
@@ -959,7 +959,7 @@ function OutputPage() {
   return (
     <>
       <SearchBar smartRedirect />
-      <Section title="Output (zero_getOutput)">
+      <Section title="Output (rabbit_getOutput)">
         {error ? <div className="error">{error}</div> : null}
         {data ? (
           <>
@@ -1015,7 +1015,7 @@ function DomainPage() {
   return (
     <>
       <SearchBar smartRedirect />
-      <Section title="Domain (zero_getDomain)">
+      <Section title="Domain (rabbit_getDomain)">
         {error ? <div className="error">{error}</div> : null}
         {obj ? (
           <>
@@ -1250,12 +1250,12 @@ function TelemetryPage() {
         </table>
       </Section>
 
-      <Section title="ZeroChain / Explorer / Node OTel Wiring">
+      <Section title="RabbitChain / Explorer / Node OTel Wiring">
         <div className="telemetry-grid">
           <article className="telemetry-card">
-            <h3>ZeroChain Node</h3>
+            <h3>RabbitChain Node</h3>
             <p>Enable exporter when running node process:</p>
-            <div className="json-box"><pre>{`zerochain --otel-enabled --otel-endpoint http://127.0.0.1:4317 run --network mainnet`}</pre></div>
+            <div className="json-box"><pre>{`rabbitchain --otel-enabled --otel-endpoint http://127.0.0.1:4317 run --network mainnet`}</pre></div>
             <p className="muted">This enables tracing export from CLI runtime and node services.</p>
           </article>
           <article className="telemetry-card">
@@ -1281,7 +1281,7 @@ Grafana:    http://127.0.0.1:3000`}</pre></div>
 
       <Section title="Verification Playbook">
         <ol className="telemetry-steps">
-          <li>Start collector (OTLP on <code>4317/4318</code>), then start <code>zerochain</code> with <code>--otel-enabled</code>.</li>
+          <li>Start collector (OTLP on <code>4317/4318</code>), then start <code>rabbitchain</code> with <code>--otel-enabled</code>.</li>
           <li>Load explorer and open this page. Confirm probe rows stay green for backend endpoints.</li>
           <li>Execute one real action: submit compute tx or mine a block, then check trace backend for new spans.</li>
           <li>Use <code>/api/debug/cache</code> freshness counters to verify backend poll loop is active.</li>

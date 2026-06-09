@@ -37,7 +37,7 @@ export function Shell({
         <div className="main-nav">
           <div className="main-nav-inner">
             <div className="brand">
-              <Link to="/">ZeroScan</Link>
+              <Link to="/">RabbitChain Explorer</Link>
             </div>
             <nav className="nav-links">
               <div className="nav-item">
@@ -62,7 +62,7 @@ export function Shell({
                 <Link to="/search/address">Addresses ▾</Link>
                 <div className="nav-menu">
                   <Link to="/search/address">Search Address</Link>
-                  <Link to="/accounts/ZER0x0000000000000000000000000000000000000000">Zero Address</Link>
+                  <Link to="/accounts/0x0000000000000000000000000000000000000000">RabbitChain all-zero address</Link>
                 </div>
               </div>
               <div className="nav-item has-menu">

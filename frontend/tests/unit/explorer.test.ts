@@ -21,10 +21,10 @@ describe('explorer helpers', () => {
   });
 
   it('detects canonical addresses, tx hashes and copyable hex values', () => {
-    const address = 'ZER0x1111111111111111111111111111111111111111';
+    const address = '0x1111111111111111111111111111111111111111';
     const hash = `0x${'a'.repeat(64)}`;
     expect(isAddressLike(address)).toBe(true);
-    expect(isAddressLike('0x1111111111111111111111111111111111111111')).toBe(false);
+    expect(isAddressLike('0X1111111111111111111111111111111111111111')).toBe(false);
     expect(isHashLike(hash)).toBe(true);
     expect(isHashLike('0x1234')).toBe(false);
     expect(isCopyableHexValue(address)).toBe(true);

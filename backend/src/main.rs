@@ -260,10 +260,10 @@ struct BackendCache {
 }
 
 fn build_cors_layer() -> Result<Option<CorsLayer>> {
-    let raw = match std::env::var("ZERO_EXPLORER_ALLOWED_ORIGINS") {
+    let raw = match std::env::var("RABBIT_EXPLORER_ALLOWED_ORIGINS") {
         Ok(value) => value,
         Err(std::env::VarError::NotPresent) => return Ok(None),
-        Err(err) => return Err(err).context("failed to read ZERO_EXPLORER_ALLOWED_ORIGINS"),
+        Err(err) => return Err(err).context("failed to read RABBIT_EXPLORER_ALLOWED_ORIGINS"),
     };
 
     let origins = raw
@@ -325,12 +325,12 @@ async fn main() -> Result<()> {
     init_tracing();
 
     let rpc_url =
-        std::env::var("ZERO_RPC_URL").unwrap_or_else(|_| "http://127.0.0.1:8545".to_string());
-    let bind = std::env::var("ZERO_EXPLORER_BACKEND_BIND")
+        std::env::var("RABBIT_RPC_URL").unwrap_or_else(|_| "http://127.0.0.1:8545".to_string());
+    let bind = std::env::var("RABBIT_EXPLORER_BACKEND_BIND")
         .unwrap_or_else(|_| "127.0.0.1:18080".to_string());
-    let state_file = std::env::var("ZERO_EXPLORER_STATE_FILE")
+    let state_file = std::env::var("RABBIT_EXPLORER_STATE_FILE")
         .unwrap_or_else(|_| "./data/explorer-state.json".to_string());
-    let frontend_dist = std::env::var("ZERO_EXPLORER_FRONTEND_DIST")
+    let frontend_dist = std::env::var("RABBIT_EXPLORER_FRONTEND_DIST")
         .unwrap_or_else(|_| "../frontend/dist".to_string());
     let addr: SocketAddr = bind
         .parse()
@@ -388,7 +388,7 @@ async fn main() -> Result<()> {
     };
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    info!(bind = %addr, frontend_dist = %frontend_dist, "zero explorer backend listening");
+    info!(bind = %addr, frontend_dist = %frontend_dist, "rabbit explorer backend listening");
     axum::serve(listener, app).await?;
     Ok(())
 }
@@ -414,12 +414,12 @@ fn init_tracing() {
 }
 
 async fn health() -> Json<Value> {
-    Json(json!({ "ok": true, "service": "zero-explorer-backend" }))
+    Json(json!({ "ok": true, "service": "rabbitchain-explorer-backend" }))
 }
 
 async fn network_health(State(state): State<AppState>) -> Json<NetworkHealth> {
     let started = Instant::now();
-    let probe = rpc_call_value(&state, "zero_getLatestBlock", vec![]).await;
+    let probe = rpc_call_value(&state, "rabbit_getLatestBlock", vec![]).await;
     let latency = started.elapsed().as_millis();
 
     match probe {
@@ -454,36 +454,36 @@ async fn network_stats(State(state): State<AppState>) -> Result<Json<NetworkStat
     let network_id: String = rpc_call_str(&state, "net_version", vec![]).await?;
     let chain_id = network_id.clone();
 
-    let latest_zero_block = rpc_call_value(&state, "zero_getLatestBlock", vec![]).await?;
-    let latest_block_number = latest_zero_block
+    let latest_rabbit_block = rpc_call_value(&state, "rabbit_getLatestBlock", vec![]).await?;
+    let latest_block_number = latest_rabbit_block
         .get("number")
         .and_then(Value::as_str)
         .and_then(parse_u64_hex)
         .ok_or(ApiError {
             code: "rpc_error",
-            message: "rpc zero_getLatestBlock returned invalid block number".to_string(),
+            message: "rpc rabbit_getLatestBlock returned invalid block number".to_string(),
         })?;
-    let mining = rpc_call_value(&state, "zero_getWork", vec![]).await.is_ok();
+    let mining = rpc_call_value(&state, "rabbit_getWork", vec![]).await.is_ok();
     let hashrate = "0x0".to_string();
     let gas_price = "0x0".to_string();
-    let coinbase = latest_zero_block
+    let coinbase = latest_rabbit_block
         .get("coinbase")
         .and_then(Value::as_str)
         .and_then(canonicalize_observed_address)
         .ok_or(ApiError {
             code: "rpc_error",
-            message: "rpc zero_getLatestBlock returned invalid coinbase".to_string(),
+            message: "rpc rabbit_getLatestBlock returned invalid coinbase".to_string(),
         })?;
 
     let stats = NetworkStats {
         chain_id,
         network_id,
         latest_block_number,
-        latest_block_hash: latest_zero_block
+        latest_block_hash: latest_rabbit_block
             .get("hash")
             .and_then(Value::as_str)
             .map(ToString::to_string),
-        latest_block_timestamp: latest_zero_block.get("timestamp").and_then(Value::as_u64),
+        latest_block_timestamp: latest_rabbit_block.get("timestamp").and_then(Value::as_u64),
         mining,
         hashrate,
         gas_price,
@@ -617,7 +617,7 @@ async fn get_block_by_number(
 
     if let Some(block) = fetch_block_by_number_best_effort(&state, req_num).await? {
         return Ok(Json(
-            json!({ "source": "zero_getLatestBlock", "block": block }),
+            json!({ "source": "rabbit_getLatestBlock", "block": block }),
         ));
     }
 
@@ -640,14 +640,14 @@ async fn get_account_overview(
 
     let account_val = rpc_call_value(
         &state,
-        "zero_getAccount",
+        "rabbit_getAccount",
         vec![Value::String(normalized_address.clone())],
     )
     .await?;
 
     let utxos = rpc_call_value(
         &state,
-        "zero_getUtxos",
+        "rabbit_getUtxos",
         vec![Value::String(normalized_address.clone())],
     )
     .await?;
@@ -659,7 +659,7 @@ async fn get_account_overview(
         .and_then(Value::as_str)
         .ok_or(ApiError {
             code: "rpc_error",
-            message: "rpc zero_getAccount returned invalid balance".to_string(),
+            message: "rpc rabbit_getAccount returned invalid balance".to_string(),
         })?
         .to_string();
     let nonce_hex = account_val
@@ -667,7 +667,7 @@ async fn get_account_overview(
         .and_then(Value::as_str)
         .ok_or(ApiError {
             code: "rpc_error",
-            message: "rpc zero_getAccount returned invalid nonce".to_string(),
+            message: "rpc rabbit_getAccount returned invalid nonce".to_string(),
         })?
         .to_string();
 
@@ -731,7 +731,7 @@ async fn list_account_txs(
     let limit = query.limit.unwrap_or(20).clamp(1, 200);
     let result = rpc_call_value(
         &state,
-        "zero_getOperationsByAddress",
+        "rabbit_getOperationsByAddress",
         vec![json!({
             "address": address,
             "page": page,
@@ -770,7 +770,7 @@ async fn get_overview(State(state): State<AppState>) -> Result<Json<OverviewResp
 
     let recent_compute_total = rpc_call_value(
         &state,
-        "zero_listComputeTxResults",
+        "rabbit_listComputeTxResults",
         vec![json!({"page": 1, "limit": 1})],
     )
     .await?
@@ -778,7 +778,7 @@ async fn get_overview(State(state): State<AppState>) -> Result<Json<OverviewResp
     .and_then(Value::as_u64)
     .ok_or(ApiError {
         code: "rpc_error",
-        message: "rpc zero_listComputeTxResults returned invalid total".to_string(),
+        message: "rpc rabbit_listComputeTxResults returned invalid total".to_string(),
     })?;
 
     Ok(Json(OverviewResponse {
@@ -889,7 +889,7 @@ async fn list_recent_txs(
     let limit = query.limit.unwrap_or(20).clamp(1, 200);
     let result = rpc_call_value(
         &state,
-        "zero_listOperations",
+        "rabbit_listOperations",
         vec![json!({
             "page": page,
             "limit": limit,
@@ -913,7 +913,7 @@ async fn get_tx_detail(
 
     let tx_detail = rpc_call_value(
         &state,
-        "zero_getOperationByHash",
+        "rabbit_getOperationByHash",
         vec![Value::String(tx_id.clone())],
     )
     .await?;
@@ -965,7 +965,7 @@ async fn get_compute_result(
     }
     let result = rpc_call_value(
         &state,
-        "zero_getComputeTxResult",
+        "rabbit_getComputeTxResult",
         vec![Value::String(tx_id.clone())],
     )
     .await?;
@@ -1000,7 +1000,7 @@ async fn get_object_view(
 
     let value = rpc_call_value(
         &state,
-        "zero_getObject",
+        "rabbit_getObject",
         vec![Value::String(object_id.clone())],
     )
     .await?;
@@ -1032,7 +1032,7 @@ async fn get_output_view(
 
     let value = rpc_call_value(
         &state,
-        "zero_getOutput",
+        "rabbit_getOutput",
         vec![Value::String(output_id.clone())],
     )
     .await?;
@@ -1067,7 +1067,7 @@ async fn get_domain_view(
 
     let value = rpc_call_value(
         &state,
-        "zero_getDomain",
+        "rabbit_getDomain",
         vec![Value::Number(domain_id.into())],
     )
     .await?;
@@ -1108,7 +1108,7 @@ async fn search(
         }
 
         let domain =
-            rpc_call_value(&state, "zero_getDomain", vec![Value::Number(n.into())]).await?;
+            rpc_call_value(&state, "rabbit_getDomain", vec![Value::Number(n.into())]).await?;
         if !domain.is_null() {
             return Ok(Json(SearchResponse {
                 kind: "domain".to_string(),
@@ -1133,7 +1133,7 @@ async fn search(
     if is_hex_32(&query) {
         let tx = rpc_call_value(
             &state,
-            "zero_getOperationByHash",
+            "rabbit_getOperationByHash",
             vec![Value::String(query.clone())],
         )
         .await?;
@@ -1148,7 +1148,7 @@ async fn search(
 
         let compute = rpc_call_value(
             &state,
-            "zero_getComputeTxResult",
+            "rabbit_getComputeTxResult",
             vec![Value::String(query.clone())],
         )
         .await?;
@@ -1168,7 +1168,7 @@ async fn search(
         }
 
         let object =
-            rpc_call_value(&state, "zero_getObject", vec![Value::String(query.clone())]).await?;
+            rpc_call_value(&state, "rabbit_getObject", vec![Value::String(query.clone())]).await?;
         if !object.is_null() {
             return Ok(Json(SearchResponse {
                 kind: "object".to_string(),
@@ -1179,7 +1179,7 @@ async fn search(
         }
 
         let output =
-            rpc_call_value(&state, "zero_getOutput", vec![Value::String(query.clone())]).await?;
+            rpc_call_value(&state, "rabbit_getOutput", vec![Value::String(query.clone())]).await?;
         if !output.is_null() {
             return Ok(Json(SearchResponse {
                 kind: "output".to_string(),
@@ -1240,7 +1240,7 @@ async fn sync_background_activity_once(state: &AppState) -> Result<(), ApiError>
         }
     }
 
-    let latest = rpc_call_value(state, "zero_getLatestBlock", vec![]).await?;
+    let latest = rpc_call_value(state, "rabbit_getLatestBlock", vec![]).await?;
     if let Some(coinbase) = latest
         .get("coinbase")
         .and_then(Value::as_str)
@@ -1259,11 +1259,11 @@ async fn fetch_block_by_number_best_effort(
     let number_hex = format!("0x{number:x}");
     let value = rpc_call_value(
         state,
-        "zero_getBlockByNumber",
+        "rabbit_getBlockByNumber",
         vec![Value::String(number_hex)],
     )
     .await?;
-    Ok(parse_zero_block(&value).filter(|block| block.number == number))
+    Ok(parse_rabbit_block(&value).filter(|block| block.number == number))
 }
 
 async fn fetch_blocks_range_best_effort(
@@ -1274,7 +1274,7 @@ async fn fetch_blocks_range_best_effort(
 ) -> Result<Vec<ExplorerBlock>, ApiError> {
     let value = rpc_call_value(
         state,
-        "zero_getBlocksRange",
+        "rabbit_getBlocksRange",
         vec![json!({
             "from": format!("0x{from:x}"),
             "to": format!("0x{to:x}"),
@@ -1286,7 +1286,7 @@ async fn fetch_blocks_range_best_effort(
     let mut items = Vec::new();
     if let Some(arr) = value.get("items").and_then(Value::as_array) {
         for v in arr {
-            if let Some(block) = parse_zero_block(v) {
+            if let Some(block) = parse_rabbit_block(v) {
                 if seen.insert(block.number) {
                     items.push(block);
                 }
@@ -1491,7 +1491,7 @@ fn normalize_number_param(number: &str) -> Result<String, ApiError> {
         })
 }
 
-fn parse_zero_block(v: &Value) -> Option<ExplorerBlock> {
+fn parse_rabbit_block(v: &Value) -> Option<ExplorerBlock> {
     if v.is_null() {
         return None;
     }
@@ -1513,7 +1513,7 @@ fn parse_zero_block(v: &Value) -> Option<ExplorerBlock> {
             .get("coinbase")
             .and_then(Value::as_str)
             .and_then(canonicalize_observed_address)
-            .unwrap_or_else(|| "ZER0x0000000000000000000000000000000000000000".to_string()),
+            .unwrap_or_else(|| "0x0000000000000000000000000000000000000000".to_string()),
         tx_count: v
             .get("transactions")
             .and_then(Value::as_array)
@@ -1532,47 +1532,35 @@ fn parse_zero_block(v: &Value) -> Option<ExplorerBlock> {
 }
 
 async fn latest_block_number(state: &AppState) -> Result<u64, ApiError> {
-    let latest = rpc_call_value(state, "zero_getLatestBlock", vec![]).await?;
+    let latest = rpc_call_value(state, "rabbit_getLatestBlock", vec![]).await?;
     let number_hex = latest
         .get("number")
         .and_then(Value::as_str)
         .ok_or(ApiError {
             code: "rpc_error",
-            message: "rpc zero_getLatestBlock missing block number".to_string(),
+            message: "rpc rabbit_getLatestBlock missing block number".to_string(),
         })?;
     parse_u64_hex(number_hex).ok_or(ApiError {
         code: "rpc_error",
-        message: format!("rpc zero_getLatestBlock returned invalid number: {number_hex}"),
+        message: format!("rpc rabbit_getLatestBlock returned invalid number: {number_hex}"),
     })
 }
 
 fn normalize_supported_address(value: &str) -> Option<String> {
     let trimmed = value.trim();
-    if trimmed.len() != 45 {
+    if trimmed.len() != 42 {
         return None;
     }
-    let prefix = trimmed.get(..5)?;
-    let body = trimmed.get(5..)?;
-    if prefix.eq_ignore_ascii_case("ZER0x") && body.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Some(format!("ZER0x{body}"));
+    let prefix = trimmed.get(..2)?;
+    let body = trimmed.get(2..)?;
+    if prefix == "0x" && body.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Some(format!("0x{body}"));
     }
     None
 }
 
 fn canonicalize_observed_address(value: &str) -> Option<String> {
-    if let Some(normalized) = normalize_supported_address(value) {
-        return Some(normalized);
-    }
-
-    let trimmed = value.trim();
-    if trimmed.starts_with("0x")
-        && trimmed.len() == 42
-        && trimmed[2..].chars().all(|c| c.is_ascii_hexdigit())
-    {
-        return Some(format!("ZER0x{}", &trimmed[2..]));
-    }
-
-    None
+    normalize_supported_address(value)
 }
 
 fn is_hex_32(value: &str) -> bool {
@@ -1686,7 +1674,7 @@ mod tests {
             .duration_since(SystemTime::UNIX_EPOCH)
             .expect("system time should be after epoch")
             .as_nanos();
-        std::env::temp_dir().join(format!("zero-explore-{label}-{nanos}.json"))
+        std::env::temp_dir().join(format!("rabbitchain-explorer-{label}-{nanos}.json"))
     }
 
     fn test_app_state(state_file: PathBuf) -> AppState {
@@ -1703,26 +1691,30 @@ mod tests {
     }
 
     #[test]
-    fn test_normalize_supported_address_accepts_case_insensitive_prefix_only() {
-        assert_eq!(
-            normalize_supported_address("zer0x1111111111111111111111111111111111111111"),
-            Some("ZER0x1111111111111111111111111111111111111111".to_string())
-        );
+    fn test_normalize_supported_address_accepts_lowercase_0x_prefix_only() {
         assert_eq!(
             normalize_supported_address("0x1111111111111111111111111111111111111111"),
+            Some("0x1111111111111111111111111111111111111111".to_string())
+        );
+        assert_eq!(
+            normalize_supported_address("0X1111111111111111111111111111111111111111"),
             None
         );
         assert_eq!(
-            normalize_supported_address("native1111111111111111111111111111111111111111"),
+            normalize_supported_address("BAD1111111111111111111111111111111111111111"),
             None
         );
     }
 
     #[test]
-    fn test_canonicalize_observed_address_accepts_raw_0x_and_rejects_invalid() {
+    fn test_canonicalize_observed_address_accepts_supported_prefix_only() {
         assert_eq!(
             canonicalize_observed_address("0x1111111111111111111111111111111111111111"),
-            Some("ZER0x1111111111111111111111111111111111111111".to_string())
+            Some("0x1111111111111111111111111111111111111111".to_string())
+        );
+        assert_eq!(
+            canonicalize_observed_address("0X1111111111111111111111111111111111111111"),
+            None
         );
         assert_eq!(canonicalize_observed_address("0x1234"), None);
     }
@@ -1735,8 +1727,8 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_zero_block_falls_back_to_tx_count_and_zero_address() {
-        let block = parse_zero_block(&json!({
+    fn test_parse_rabbit_block_falls_back_to_tx_count_and_rabbit_address() {
+        let block = parse_rabbit_block(&json!({
             "number": "0x5",
             "hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "parent_hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -1748,12 +1740,12 @@ mod tests {
 
         assert_eq!(block.number, 5);
         assert_eq!(block.tx_count, 3);
-        assert_eq!(block.miner, "ZER0x0000000000000000000000000000000000000000");
+        assert_eq!(block.miner, "0x0000000000000000000000000000000000000000");
     }
 
     #[test]
-    fn test_parse_zero_block_uses_transaction_array_and_normalizes_coinbase() {
-        let block = parse_zero_block(&json!({
+    fn test_parse_rabbit_block_uses_transaction_array_and_normalizes_coinbase() {
+        let block = parse_rabbit_block(&json!({
             "number": "0x2",
             "hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "parent_hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -1771,7 +1763,7 @@ mod tests {
 
         assert_eq!(block.number, 2);
         assert_eq!(block.tx_count, 2);
-        assert_eq!(block.miner, "ZER0x1111111111111111111111111111111111111111");
+        assert_eq!(block.miner, "0x1111111111111111111111111111111111111111");
         assert_eq!(block.extra_data.as_deref(), Some("0x99"));
     }
 
@@ -1786,7 +1778,7 @@ mod tests {
                 timestamp: 300,
                 difficulty: "0x1".to_string(),
                 nonce: 3,
-                miner: "ZER0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
+                miner: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
                 tx_count: 0,
                 extra_data: None,
             },
@@ -1798,7 +1790,7 @@ mod tests {
                 timestamp: 200,
                 difficulty: "0x1".to_string(),
                 nonce: 2,
-                miner: "ZER0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
+                miner: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
                 tx_count: 0,
                 extra_data: None,
             },
@@ -1810,7 +1802,7 @@ mod tests {
                 timestamp: 150,
                 difficulty: "0x1".to_string(),
                 nonce: 1,
-                miner: "ZER0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string(),
+                miner: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string(),
                 tx_count: 0,
                 extra_data: None,
             },
@@ -1820,7 +1812,7 @@ mod tests {
         assert_eq!(stats.len(), 2);
         assert_eq!(
             stats[0].address,
-            "ZER0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         );
         assert_eq!(stats[0].blocks_mined, 2);
         assert_eq!(stats[0].first_block, 2);
@@ -1828,7 +1820,7 @@ mod tests {
         assert_eq!(stats[0].share_of_window, 2.0 / 3.0);
         assert_eq!(
             stats[1].address,
-            "ZER0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
         );
         assert_eq!(stats[1].share_of_window, 1.0 / 3.0);
     }
@@ -1874,7 +1866,7 @@ mod tests {
     #[test]
     fn test_build_cors_layer_defaults_to_disabled_without_env() {
         let _guard = cors_env_guard();
-        std::env::remove_var("ZERO_EXPLORER_ALLOWED_ORIGINS");
+        std::env::remove_var("RABBIT_EXPLORER_ALLOWED_ORIGINS");
         assert!(build_cors_layer()
             .expect("cors config should parse")
             .is_none());
@@ -1884,14 +1876,14 @@ mod tests {
     fn test_build_cors_layer_accepts_explicit_origins() {
         let _guard = cors_env_guard();
         std::env::set_var(
-            "ZERO_EXPLORER_ALLOWED_ORIGINS",
+            "RABBIT_EXPLORER_ALLOWED_ORIGINS",
             "https://explorer.example.com, http://localhost:5173",
         );
 
         let layer = build_cors_layer().expect("cors config should parse");
         assert!(layer.is_some());
 
-        std::env::remove_var("ZERO_EXPLORER_ALLOWED_ORIGINS");
+        std::env::remove_var("RABBIT_EXPLORER_ALLOWED_ORIGINS");
     }
 
     #[tokio::test]
@@ -1946,26 +1938,26 @@ mod tests {
     async fn test_record_address_hit_normalizes_and_accumulates_hits() {
         let path = temp_state_file("address-hit");
         let state = test_app_state(path.clone());
-        let address = "zer0x1111111111111111111111111111111111111111";
+        let address = "0x1111111111111111111111111111111111111111";
 
         record_address_hit(&state, address).await;
-        record_address_hit(&state, "ZER0x1111111111111111111111111111111111111111").await;
+        record_address_hit(&state, "0x1111111111111111111111111111111111111111").await;
 
         let guard = state.activity.read().await;
         assert_eq!(guard.hot_addresses.len(), 1);
         let item = guard
             .hot_addresses
-            .get("zer0x1111111111111111111111111111111111111111")
+            .get("0x1111111111111111111111111111111111111111")
             .expect("normalized hot address should exist");
         assert_eq!(
             item.address,
-            "ZER0x1111111111111111111111111111111111111111"
+            "0x1111111111111111111111111111111111111111"
         );
         assert_eq!(item.hits, 2);
         drop(guard);
 
         let persisted = fs::read_to_string(&path).expect("persisted state should be written");
-        assert!(persisted.contains("ZER0x1111111111111111111111111111111111111111"));
+        assert!(persisted.contains("0x1111111111111111111111111111111111111111"));
 
         let _ = fs::remove_file(path);
     }
