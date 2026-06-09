@@ -1,0 +1,7 @@
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/tsconfig.tsbuildinfo
+scripts/__pycache__/
+.tmp-pkgs/
