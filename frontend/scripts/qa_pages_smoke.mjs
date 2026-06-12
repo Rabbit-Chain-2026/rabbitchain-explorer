@@ -5,8 +5,7 @@ import process from 'node:process';
 import { chromium } from 'playwright';
 
 const HOST = '127.0.0.1';
-const PORT = Number(process.env.QA_PORT || '5181');
-const BASE_URL = `http://${HOST}:${PORT}`;
+const PORT = Number(process.env.QA_PORT ?? '0');
 const outputDir = path.resolve(process.env.QA_OUTPUT_DIR || '../output/playwright/frontend-smoke');
 
 async function ensureDir(dir) {
@@ -29,16 +28,30 @@ function runCommand(command, args, options = {}) {
   });
 }
 
-async function waitForServer(url, timeoutMs = 15000) {
+async function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForServer(getUrl, timeoutMs = 15000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
+    const url = getUrl();
+    if (!url) {
+      await sleep(250);
+      continue;
+    }
     try {
       const res = await fetch(url);
-      if (res.ok) return;
+      if (res.ok) return url;
     } catch {}
-    await new Promise((r) => setTimeout(r, 250));
+    await sleep(250);
   }
-  throw new Error(`Timed out waiting for ${url}`);
+  throw new Error('Timed out waiting for preview server');
+}
+
+function extractPreviewUrl(text) {
+  const match = text.match(/Local:\s+(https?:\/\/[^\s/]+(?::\d+)?)/);
+  return match?.[1]?.replace(/\/$/, '') ?? null;
 }
 
 async function captureMetrics(page) {
@@ -53,7 +66,7 @@ async function captureMetrics(page) {
 }
 
 async function runRaceChecks(page, results) {
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const baseUrl = results.baseUrl;
   const OLD_ADDR = '0x1111111111111111111111111111111111111111';
   const NEW_ADDR = '0x2222222222222222222222222222222222222222';
 
@@ -152,7 +165,7 @@ async function runRaceChecks(page, results) {
     });
   });
 
-  await page.goto(`${BASE_URL}/search/slow-old`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${baseUrl}/search/slow-old`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('input');
   await page.waitForTimeout(100);
   const searchInput = page.locator('input').first();
@@ -166,7 +179,7 @@ async function runRaceChecks(page, results) {
     snippet: searchText.slice(0, 400),
   };
 
-  await page.goto(`${BASE_URL}/accounts/${OLD_ADDR}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${baseUrl}/accounts/${OLD_ADDR}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(100);
   await page.evaluate((nextAddr) => {
     window.history.pushState({}, '', `/accounts/${nextAddr}`);
@@ -180,7 +193,7 @@ async function runRaceChecks(page, results) {
     snippet: accountText.slice(0, 500),
   };
 
-  await page.goto(`${BASE_URL}/blocks`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${baseUrl}/blocks`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(100);
   await page.getByRole('button', { name: 'Next' }).click();
   await page.waitForTimeout(1600);
@@ -190,7 +203,7 @@ async function runRaceChecks(page, results) {
     snippet: blocksText.slice(0, 400),
   };
 
-  await page.goto(`${BASE_URL}/blocks/2`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${baseUrl}/blocks/2`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(100);
   await page.evaluate(() => {
     window.history.pushState({}, '', '/blocks/9');
@@ -213,6 +226,7 @@ async function runRaceChecks(page, results) {
 }
 
 async function runDetailChecks(page, results) {
+  const baseUrl = results.baseUrl;
   const hash64 = (char) => `0x${char.repeat(64)}`;
   const miner = '0x526Dc404e751C7d52F6fFF75d563d8D0857C94E9';
 
@@ -250,14 +264,14 @@ async function runDetailChecks(page, results) {
   });
 
   const checks = [
-    { key: 'compute', url: `${BASE_URL}/compute/${hash64('c')}`, expect: ['Compute Operation Result', hash64('c')] },
-    { key: 'tx', url: `${BASE_URL}/tx/${hash64('b')}`, expect: ['Operation', hash64('b')] },
-    { key: 'object', url: `${BASE_URL}/objects/${hash64('e')}`, expect: ['Object (rabbit_getObject)', hash64('e')] },
-    { key: 'output', url: `${BASE_URL}/outputs/${hash64('f')}`, expect: ['Output (rabbit_getOutput)', hash64('f')] },
-    { key: 'domain', url: `${BASE_URL}/domains/7`, expect: ['Domain (rabbit_getDomain)', 'main'] },
-    { key: 'txs', url: `${BASE_URL}/txs`, expect: ['Recent Operations', 'transfer'] },
-    { key: 'miners', url: `${BASE_URL}/miners`, expect: ['Miner Leaderboard', '90.00%', 'latest=9'] },
-    { key: 'miner-detail', url: `${BASE_URL}/miners/${miner}`, expect: [`Miner ${miner}`, 'blocks_mined'] },
+    { key: 'compute', url: `${baseUrl}/compute/${hash64('c')}`, expect: ['Compute Operation Result', hash64('c')] },
+    { key: 'tx', url: `${baseUrl}/tx/${hash64('b')}`, expect: ['Operation', hash64('b')] },
+    { key: 'object', url: `${baseUrl}/objects/${hash64('e')}`, expect: ['Object (rabbit_getObject)', hash64('e')] },
+    { key: 'output', url: `${baseUrl}/outputs/${hash64('f')}`, expect: ['Output (rabbit_getOutput)', hash64('f')] },
+    { key: 'domain', url: `${baseUrl}/domains/7`, expect: ['Domain (rabbit_getDomain)', 'main'] },
+    { key: 'txs', url: `${baseUrl}/txs`, expect: ['Recent Operations', 'transfer'] },
+    { key: 'miners', url: `${baseUrl}/miners`, expect: ['Miner Leaderboard', '90.00%', 'latest=9'] },
+    { key: 'miner-detail', url: `${baseUrl}/miners/${miner}`, expect: [`Miner ${miner}`, 'blocks_mined'] },
   ];
 
   for (const check of checks) {
@@ -277,7 +291,7 @@ async function runDetailChecks(page, results) {
 async function main() {
   await ensureDir(outputDir);
   const results = {
-    baseUrl: BASE_URL,
+    baseUrl: null,
     races: {},
     pages: {},
     consoleErrors: [],
@@ -286,32 +300,60 @@ async function main() {
 
   await runCommand('npm', ['run', 'build']);
 
-  const preview = spawn('npm', ['run', 'preview', '--', '--host', HOST, '--port', String(PORT)], {
+  let previewBaseUrl = null;
+  let previewStdout = '';
+  const viteBin = path.resolve(process.cwd(), 'node_modules', 'vite', 'bin', 'vite.js');
+  const preview = spawn(process.execPath, [viteBin, 'preview', '--host', HOST, '--port', String(PORT)], {
     cwd: process.cwd(),
     stdio: ['ignore', 'pipe', 'pipe'],
     shell: false,
   });
 
-  preview.stdout.on('data', (chunk) => process.stdout.write(chunk));
+  preview.stdout.on('data', (chunk) => {
+    const text = chunk.toString();
+    previewStdout += text;
+    previewBaseUrl = extractPreviewUrl(previewStdout) ?? previewBaseUrl;
+    process.stdout.write(chunk);
+  });
   preview.stderr.on('data', (chunk) => process.stderr.write(chunk));
+  const previewExit = new Promise((resolve, reject) => {
+    preview.on('exit', (code, signal) => {
+      if (code === 0 || signal === 'SIGINT' || signal === 'SIGTERM') {
+        resolve();
+        return;
+      }
+      reject(new Error(`vite preview exited with ${code ?? signal}`));
+    });
+  });
 
+  let browser;
   try {
-    await waitForServer(BASE_URL);
-    const browser = await chromium.launch({ headless: true });
+    const activeBaseUrl = await Promise.race([
+      waitForServer(() => previewBaseUrl),
+      previewExit.then(() => {
+        throw new Error('vite preview exited before reporting a ready URL');
+      }),
+    ]);
+    results.baseUrl = activeBaseUrl;
+    browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
     page.on('console', (msg) => {
       if (msg.type() === 'error') results.consoleErrors.push(msg.text());
     });
     page.on('pageerror', (err) => results.pageErrors.push(String(err)));
 
-    await runRaceChecks(page, results);
-    await runDetailChecks(page, results);
+    await runRaceChecks(page, results, activeBaseUrl);
+    await runDetailChecks(page, results, activeBaseUrl);
 
     await browser.close();
     await fs.writeFile(path.join(outputDir, 'results.json'), JSON.stringify(results, null, 2));
     console.log(JSON.stringify(results, null, 2));
   } finally {
+    if (browser) {
+      await browser.close().catch(() => {});
+    }
     preview.kill('SIGINT');
+    await previewExit.catch(() => {});
   }
 }
 

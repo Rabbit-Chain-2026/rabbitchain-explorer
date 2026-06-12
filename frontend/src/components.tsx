@@ -10,6 +10,8 @@ type MarketStripStats = {
   latest_block_number: number;
   gas_price: string;
   hashrate: string;
+  chain_id?: string | number;
+  network_id?: string | number;
 };
 
 export function Shell({
@@ -28,6 +30,8 @@ export function Shell({
       <header className="site-header">
         <div className="market-strip">
           <div className="market-strip-inner">
+            <span className="market-item">Chain <b>{stats?.chain_id ?? "-"}</b></span>
+            <span className="market-item">Network <b>{stats?.network_id ?? "-"}</b></span>
             <span className="market-item">Latest Block: <b>{stats?.latest_block_number ?? "-"}</b></span>
             <span className="market-item">Gas Price: <b>{stats?.gas_price ?? "-"}</b></span>
             <span className="market-item">Hashrate: <b>{stats?.hashrate ?? "-"}</b></span>
@@ -38,6 +42,7 @@ export function Shell({
           <div className="main-nav-inner">
             <div className="brand">
               <Link to="/">RabbitChain Explorer</Link>
+              <span className="brand-subtitle">Unified explorer for blocks, compute, and addresses</span>
             </div>
             <nav className="nav-links">
               <div className="nav-item">
@@ -52,10 +57,12 @@ export function Shell({
                 </div>
               </div>
               <div className="nav-item has-menu">
-                <Link to="/search/tx">Operations ▾</Link>
+                <Link to="/txs">Activity ▾</Link>
                 <div className="nav-menu">
-                  <Link to="/search/tx">Search Operations</Link>
+                  <Link to="/txs">Recent Operations</Link>
+                  <Link to="/miners">Top Miners</Link>
                   <Link to="/compute/0x0">Compute Operation Viewer</Link>
+                  <Link to="/telemetry">Telemetry</Link>
                 </div>
               </div>
               <div className="nav-item has-menu">
@@ -80,7 +87,9 @@ export function Shell({
                 <span className={`lamp ${lamp?.rpc_ok ? "green" : "red"}`} />
                 <span>{lampLabel}</span>
               </span>
-              <button className="ghost-btn" type="button">Network</button>
+              <button className="ghost-btn" type="button">
+                Network {stats?.network_id ?? "-"}
+              </button>
             </div>
           </div>
         </div>
@@ -107,6 +116,10 @@ export function Section({ title, children }: { title: string; children: ReactNod
       {children}
     </section>
   );
+}
+
+export function SectionLead({ children }: { children: ReactNode }) {
+  return <div className="section-lead">{children}</div>;
 }
 
 export function shortenHash(hash: string, size = 10): string {

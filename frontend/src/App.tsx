@@ -1,7 +1,7 @@
 import { FormEvent, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { api } from "./api";
-import { CopyButton, HexOrEmpty, Section, Shell, shortenHash } from "./components";
+import { CopyButton, HexOrEmpty, Section, SectionLead, Shell, shortenHash, StatCard } from "./components";
 import { useLatestAsyncEffect } from "./hooks/useLatestAsyncEffect";
 import { usePolling } from "./hooks/usePolling";
 import {
@@ -101,10 +101,17 @@ function HeroSearch({ smartRedirect = false }: { smartRedirect?: boolean }) {
     <section className="hero">
       <div className="hero-inner">
         <div className="hero-left">
-          <div className="hero-title">The RabbitChain Blockchain Explorer</div>
+          <div className="hero-kicker">RabbitChain mainnet live</div>
+          <div className="hero-title">Explorer for blocks, compute, domains, and miner activity.</div>
+          <p className="hero-copy">
+            Search by block height, address, compute tx, object, output, or domain. The page updates from live RPC and explorer cache.
+          </p>
           <form className="hero-search" onSubmit={onSubmit}>
             <select defaultValue="all" aria-label="filter">
               <option value="all">All Filters</option>
+              <option value="blocks">Blocks</option>
+              <option value="accounts">Addresses</option>
+              <option value="txs">Operations</option>
             </select>
             <input
               placeholder="Search by Address / Operation Hash / Block / Object / Output / Domain"
@@ -113,12 +120,32 @@ function HeroSearch({ smartRedirect = false }: { smartRedirect?: boolean }) {
             />
             <button type="submit">🔍</button>
           </form>
+          <div className="hero-pills">
+            <span className="hero-pill">0x addresses</span>
+            <span className="hero-pill">RabbitChain RPC</span>
+            <span className="hero-pill">Compute txs</span>
+            <span className="hero-pill">Miner window</span>
+          </div>
         </div>
-        <div className="hero-ad">
-          <div className="hero-ad-label">Ad</div>
-          <div className="hero-ad-body">
-            <div className="hero-ad-title">Earn up to 8% on ZRC-20 tokens</div>
-            <div className="hero-ad-sub">Eligibility and terms apply.</div>
+        <div className="hero-panel">
+          <div className="hero-panel-label">Live surface</div>
+          <div className="hero-panel-grid">
+            <div>
+              <span>Search focus</span>
+              <b>Instant local routing</b>
+            </div>
+            <div>
+              <span>Backend mode</span>
+              <b>Same-origin API</b>
+            </div>
+            <div>
+              <span>Node signal</span>
+              <b>RPC + cache</b>
+            </div>
+            <div>
+              <span>Public path</span>
+              <b>explorer.rabbitchain.wedevs.org</b>
+            </div>
           </div>
         </div>
       </div>
@@ -165,14 +192,17 @@ function HeroMetrics({ stats }: { stats: NetworkStats | null }) {
         <div className="metric-card">
           <div className="metric-title">LATEST BLOCK</div>
           <div className="metric-value">{stats?.latest_block_number ?? "-"}</div>
+          <div className="metric-sub">Network height from live RPC</div>
         </div>
         <div className="metric-card">
           <div className="metric-title">HASHRATE</div>
           <div className="metric-value">{stats?.hashrate ?? "-"}</div>
+          <div className="metric-sub">Derived from node observations</div>
         </div>
         <div className="metric-card">
           <div className="metric-title">GAS PRICE</div>
           <div className="metric-value">{stats?.gas_price ?? "-"}</div>
+          <div className="metric-sub">Current fee signal</div>
         </div>
         <div className="metric-card">
           <div className="metric-title">BLOCK HISTORY IN RECENT CHECKS</div>
@@ -335,7 +365,19 @@ function HomePage() {
 
       <HeroMetrics stats={stats} />
 
+      <div className="dashboard-panels">
+        <div className="grid4">
+          <StatCard title="CHAIN ID" value={overview?.chain_id ?? "-"} hint="Consensus chain identifier" />
+          <StatCard title="NETWORK ID" value={overview?.network_id ?? "-"} hint="P2P network identifier" />
+          <StatCard title="INDEXED BLOCKS" value={overview?.indexed_blocks?.toString() ?? "-"} hint="Blocks indexed by explorer" />
+          <StatCard title="RECENT COMPUTE" value={overview?.recent_compute_txs?.toString() ?? "-"} hint="Compute operations in current window" />
+        </div>
+      </div>
+
       <Section title="Chain Overview">
+        <SectionLead>
+          Live chain status and recent activity from the RPC-backed explorer cache.
+        </SectionLead>
         <div className="detail-grid">
           <div className="k">Chain ID</div>
           <div className="v">{overview?.chain_id ?? "-"}</div>
@@ -359,6 +401,9 @@ function HomePage() {
       </Section>
 
       <Section title="Observation Sources">
+        <SectionLead>
+          Home metrics combine direct RPC polling, explorer-side activity tracking, and backend cache snapshots.
+        </SectionLead>
         <div className="status-chip-row">
           <span className="status-chip tracked" title="Explorer-side address and compute activity observations.">activity-tracked</span>
           <span className="status-chip polled" title="Direct RPC polling against the configured backend node.">polled RPC</span>
@@ -370,7 +415,7 @@ function HomePage() {
       </Section>
 
       <div className="home-twin">
-        <article className="home-panel">
+        <article className="home-panel elevated">
           <div className="home-panel-head">
             <h3>Latest Blocks</h3>
             <div className="head-tools">
@@ -395,13 +440,16 @@ function HomePage() {
               </button>
             </div>
           </div>
+          <div className="panel-summary">
+            Live blocks from RPC, with recent heights and miner attribution surfaced first.
+          </div>
           <HomeBlockRows items={blockWindow === "latest" ? (blocks?.items ?? []).slice(0, 6) : (blocks?.items ?? [])} />
           <div className="row-end">
             <Link to="/blocks">VIEW ALL BLOCKS →</Link>
           </div>
         </article>
 
-        <article className="home-panel">
+        <article className="home-panel elevated">
           <div className="home-panel-head">
             <h3>Latest Compute Operations</h3>
             <div className="head-tools">
@@ -426,9 +474,9 @@ function HomePage() {
               </button>
             </div>
           </div>
-          <p className="muted" style={{ margin: "0 0 10px" }}>
-            Derived from explorer activity observations and recent compute result polling, not a full historical operation index.
-          </p>
+          <div className="panel-summary">
+            Recent compute activity from explorer observations and result polling.
+          </div>
           <div className="status-chip-row">
             <span className="status-chip" title="Number of recent compute observations retained for this panel.">
               window {recentCompute?.window_limit ?? 0}
@@ -445,9 +493,9 @@ function HomePage() {
       </div>
 
       <Section title="Hot Addresses">
-        <p className="muted" style={{ margin: "0 0 10px" }}>
-          Ranked from explorer-side address hit tracking. This is a hot list for the current observation window, not a canonical on-chain leaderboard.
-        </p>
+        <SectionLead>
+          Explorer-side address hit tracking for the current observation window.
+        </SectionLead>
         <div className="status-chip-row">
           <span className="status-chip" title="Maximum number of hot addresses retained for this observation window.">
             window {hotAddresses?.window_limit ?? 0}
@@ -493,6 +541,9 @@ function HomePage() {
       </Section>
 
       <Section title="Backend Cache">
+        <SectionLead>
+          Freshness snapshot for the internal caches used to keep the dashboard responsive.
+        </SectionLead>
         <div className="detail-grid">
           <div className="k">TTL</div>
           <div className="v">{cacheDebug?.ttl_secs ?? "-"}s</div>
@@ -555,6 +606,7 @@ function BlocksPage() {
       <SearchBar smartRedirect />
       {error ? <div className="error">{error}</div> : null}
       <Section title="Blocks">
+        <SectionLead>Browse recent blocks or jump to a numeric range for historical inspection.</SectionLead>
         <div className="range-bar">
           <label>
             <input
@@ -644,6 +696,7 @@ function BlockDetailPage() {
     <>
       <SearchBar smartRedirect />
       <Section title={`Block #${number}`}>
+        <SectionLead>Block detail, transaction list, and compute payloads for the selected height.</SectionLead>
         {error ? <div className="error">{error}</div> : null}
         {!error && blockObj ? (
           <>
@@ -703,6 +756,7 @@ function AccountPage() {
     <>
       <SearchBar smartRedirect />
       <Section title="Address Overview (rabbit_getAccount)">
+        <SectionLead>Address overview with recent blocks, operations, and rich JSON detail.</SectionLead>
         {error ? <div className="error">{error}</div> : null}
         {data ? (
           <KeyValueGrid
@@ -717,12 +771,14 @@ function AccountPage() {
       </Section>
 
       <Section title="UTXOs (rabbit_getUtxos)">
+        <SectionLead>Current address outputs returned by the node.</SectionLead>
         <div className="json-box">
           <pre>{JSON.stringify(data?.utxos ?? [], null, 2)}</pre>
         </div>
       </Section>
 
       <Section title="Mined Blocks (recent window)">
+        <SectionLead>Blocks mined by the selected address in the current window.</SectionLead>
         <table className="table compact">
           <thead>
             <tr>
@@ -749,6 +805,7 @@ function AccountPage() {
       </Section>
 
       <Section title="Operations (recent)">
+        <SectionLead>Recent operations associated with the selected address.</SectionLead>
         <table className="table compact">
           <thead>
             <tr>
@@ -815,6 +872,7 @@ function ComputeTxPage() {
     <>
       <SearchBar smartRedirect />
       <Section title="Compute Operation Result (rabbit_getComputeTxResult)">
+        <SectionLead>Decoded compute result payload and raw JSON response for the selected operation.</SectionLead>
         {error ? <div className="error">{error}</div> : null}
         {data ? (
           <>
@@ -864,6 +922,7 @@ function TxAliasPage() {
     <>
       <SearchBar smartRedirect />
       <Section title={`Operation ${txId}`}>
+        <SectionLead>Operation alias route for forward compatibility and direct lookup.</SectionLead>
         <div className="muted">operation route currently resolves via backend /api/tx for forward compatibility.</div>
         {error ? <div className="error">{error}</div> : null}
         {data ? (
@@ -904,6 +963,7 @@ function ObjectPage() {
     <>
       <SearchBar smartRedirect />
       <Section title="Object (rabbit_getObject)">
+        <SectionLead>Raw object payload plus structured fields from the node.</SectionLead>
         {error ? <div className="error">{error}</div> : null}
         {data ? (
           <>
@@ -960,6 +1020,7 @@ function OutputPage() {
     <>
       <SearchBar smartRedirect />
       <Section title="Output (rabbit_getOutput)">
+        <SectionLead>Raw output payload plus structured fields from the node.</SectionLead>
         {error ? <div className="error">{error}</div> : null}
         {data ? (
           <>
@@ -1016,6 +1077,7 @@ function DomainPage() {
     <>
       <SearchBar smartRedirect />
       <Section title="Domain (rabbit_getDomain)">
+        <SectionLead>Domain metadata and raw JSON detail from the configured node.</SectionLead>
         {error ? <div className="error">{error}</div> : null}
         {obj ? (
           <>
@@ -1055,6 +1117,7 @@ function TxsPage() {
     <>
       <SearchBar smartRedirect />
       <Section title="Recent Operations">
+        <SectionLead>Recent compute / transaction activity in a compact table view.</SectionLead>
         {error ? <div className="error">{error}</div> : null}
         <table className="table">
           <thead>
@@ -1134,6 +1197,7 @@ function MinersPage() {
     <>
       <SearchBar smartRedirect />
       <Section title="Miner Leaderboard">
+        <SectionLead>Ranked miners from the configured lookback window.</SectionLead>
         <div className="row-end" style={{ justifyContent: "flex-start", gap: 8 }}>
           <label htmlFor="lookback">Lookback blocks</label>
           <input
@@ -1203,6 +1267,7 @@ function TelemetryPage() {
     <>
       <SearchBar smartRedirect />
       <Section title="OpenTelemetry Control Plane">
+        <SectionLead>Live endpoint probes and telemetry wiring used by the explorer backend.</SectionLead>
         {error ? <div className="error">[{errorCode}] {error}</div> : null}
         <div className="detail-grid">
           <div className="k">Explorer Backend Health</div>
@@ -1318,6 +1383,7 @@ function MinerDetailPage() {
     <>
       <SearchBar smartRedirect />
       <Section title={`Miner ${address}`}>
+        <SectionLead>Blocks mined by the selected miner address with windowed pagination.</SectionLead>
         {error ? <div className="error">{error}</div> : null}
         {data ? (
           <>
@@ -1396,6 +1462,7 @@ function SearchResultPage() {
     <>
       <SearchBar defaultValue={query} smartRedirect />
       <Section title={`Search: ${query}`}>
+        <SectionLead>Canonical route hints and raw API payload for the submitted query.</SectionLead>
         {error ? <div className="error">{error}</div> : null}
         {!error ? (
           <>
