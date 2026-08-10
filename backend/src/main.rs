@@ -18,6 +18,7 @@ use axum::{
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha3::Digest;
 use tokio::sync::RwLock;
 use tower_http::{
     cors::CorsLayer,
@@ -83,7 +84,7 @@ struct NetworkStats {
     latest_block_timestamp: Option<u64>,
     mining: bool,
     hashrate: String,
-    gas_price: String,
+    compute_fee: String,
     coinbase: String,
 }
 
@@ -320,6 +321,42 @@ impl<T: Clone> CachedValue<T> {
     }
 }
 
+fn build_router(state: AppState) -> Router {
+    let frontend_dist = std::env::var("RABBIT_EXPLORER_FRONTEND_DIST")
+        .unwrap_or_else(|_| "../frontend/dist".to_string());
+    let frontend_index = PathBuf::from(&frontend_dist).join("index.html");
+    let static_service =
+        ServeDir::new(&frontend_dist).not_found_service(ServeFile::new(frontend_index));
+
+    Router::new()
+        .route("/health", get(health))
+        .route("/api/network/health", get(network_health))
+        .route("/api/network/stats", get(network_stats))
+        .route("/api/overview", get(get_overview))
+        .route("/api/blocks", get(list_blocks))
+        .route("/api/blocks/recent", get(list_recent_blocks))
+        .route("/api/blocks/range", get(list_blocks_range))
+        .route("/api/blocks/:number", get(get_block_by_number))
+        .route("/api/accounts/:address", get(get_account_overview))
+        .route("/api/accounts/:address/blocks", get(list_account_blocks))
+        .route("/api/accounts/:address/txs", get(list_account_txs))
+        .route("/api/miners", get(list_miners))
+        .route("/api/miners/:address", get(get_miner_detail))
+        .route("/api/activity/hot-addresses", get(list_hot_addresses))
+        .route("/api/compute/recent", get(list_recent_compute))
+        .route("/api/txs/recent", get(list_recent_txs))
+        .route("/api/compute/:tx_id", get(get_compute_result))
+        .route("/api/tx/:tx_id", get(get_tx_detail))
+        .route("/api/objects/:object_id", get(get_object_view))
+        .route("/api/outputs/:output_id", get(get_output_view))
+        .route("/api/domains/:domain_id", get(get_domain_view))
+        .route("/api/search/:query", get(search))
+        .route("/api/debug/cache", get(debug_cache))
+        .fallback_service(static_service)
+        .with_state(state)
+        .layer(TraceLayer::new_for_http())
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     init_tracing();
@@ -350,37 +387,7 @@ async fn main() -> Result<()> {
 
     spawn_background_activity_sync(state.clone());
 
-    let frontend_index = PathBuf::from(&frontend_dist).join("index.html");
-    let static_service =
-        ServeDir::new(&frontend_dist).not_found_service(ServeFile::new(frontend_index));
-
-    let app = Router::new()
-        .route("/health", get(health))
-        .route("/api/network/health", get(network_health))
-        .route("/api/network/stats", get(network_stats))
-        .route("/api/overview", get(get_overview))
-        .route("/api/blocks", get(list_blocks))
-        .route("/api/blocks/recent", get(list_recent_blocks))
-        .route("/api/blocks/range", get(list_blocks_range))
-        .route("/api/blocks/:number", get(get_block_by_number))
-        .route("/api/accounts/:address", get(get_account_overview))
-        .route("/api/accounts/:address/blocks", get(list_account_blocks))
-        .route("/api/accounts/:address/txs", get(list_account_txs))
-        .route("/api/miners", get(list_miners))
-        .route("/api/miners/:address", get(get_miner_detail))
-        .route("/api/activity/hot-addresses", get(list_hot_addresses))
-        .route("/api/compute/recent", get(list_recent_compute))
-        .route("/api/txs/recent", get(list_recent_txs))
-        .route("/api/compute/:tx_id", get(get_compute_result))
-        .route("/api/tx/:tx_id", get(get_tx_detail))
-        .route("/api/objects/:object_id", get(get_object_view))
-        .route("/api/outputs/:output_id", get(get_output_view))
-        .route("/api/domains/:domain_id", get(get_domain_view))
-        .route("/api/search/:query", get(search))
-        .route("/api/debug/cache", get(debug_cache))
-        .fallback_service(static_service)
-        .with_state(state)
-        .layer(TraceLayer::new_for_http());
+    let app = build_router(state);
     let app = if let Some(cors) = build_cors_layer()? {
         app.layer(cors)
     } else {
@@ -465,7 +472,7 @@ async fn network_stats(State(state): State<AppState>) -> Result<Json<NetworkStat
         })?;
     let mining = rpc_call_value(&state, "rabbit_getWork", vec![]).await.is_ok();
     let hashrate = "0x0".to_string();
-    let gas_price = "0x0".to_string();
+    let compute_fee = "0x0".to_string();
     let coinbase = latest_rabbit_block
         .get("coinbase")
         .and_then(Value::as_str)
@@ -486,7 +493,7 @@ async fn network_stats(State(state): State<AppState>) -> Result<Json<NetworkStat
         latest_block_timestamp: latest_rabbit_block.get("timestamp").and_then(Value::as_u64),
         mining,
         hashrate,
-        gas_price,
+        compute_fee,
         coinbase,
     };
 
@@ -671,8 +678,11 @@ async fn get_account_overview(
         })?
         .to_string();
 
+    let checksummed_address = format_rabbit_address(&normalized_address)
+        .unwrap_or(normalized_address.clone());
+
     Ok(Json(AccountOverview {
-        address: normalized_address,
+        address: checksummed_address,
         balance_hex: balance_hex.clone(),
         nonce_hex: nonce_hex.clone(),
         tx_count_hex: nonce_hex,
@@ -707,8 +717,10 @@ async fn list_account_blocks(
         mined[start..end].to_vec()
     };
 
+    let checksummed_address = format_rabbit_address(&address).unwrap_or(address.clone());
+
     Ok(Json(AddressBlocksResponse {
-        address,
+        address: checksummed_address,
         page,
         limit,
         total_blocks: mined.len(),
@@ -1120,12 +1132,14 @@ async fn search(
     }
 
     if let Some(normalized_address) = normalize_supported_address(&query) {
+        let checksummed_address =
+            format_rabbit_address(&normalized_address).unwrap_or(normalized_address.clone());
         let account =
-            get_account_overview(State(state.clone()), Path(normalized_address.clone())).await?;
+            get_account_overview(State(state.clone()), Path(normalized_address)).await?;
         return Ok(Json(SearchResponse {
             kind: "address".to_string(),
-            primary_id: normalized_address.clone(),
-            canonical_route: format!("/accounts/{normalized_address}"),
+            primary_id: checksummed_address.clone(),
+            canonical_route: format!("/accounts/{checksummed_address}"),
             value: serde_json::to_value(account.0).unwrap_or(Value::Null),
         }));
     }
@@ -1392,6 +1406,7 @@ async fn record_address_hit(state: &AppState, address: &str) {
     let Some(normalized_address) = normalize_supported_address(address) else {
         return;
     };
+    let checksummed = format_rabbit_address(&normalized_address).unwrap_or(normalized_address.clone());
     {
         let mut guard = state.activity.write().await;
         let now = current_unix_secs();
@@ -1399,13 +1414,13 @@ async fn record_address_hit(state: &AppState, address: &str) {
             .hot_addresses
             .entry(normalized_address.to_ascii_lowercase())
             .or_insert(HotAddressItem {
-                address: normalized_address.clone(),
+                address: checksummed.clone(),
                 hits: 0,
                 last_seen_unix: now,
             });
         entry.hits = entry.hits.saturating_add(1);
         entry.last_seen_unix = now;
-        entry.address = normalized_address;
+        entry.address = checksummed;
     }
     let _ = persist_activity(state).await;
 }
@@ -1554,13 +1569,43 @@ fn normalize_supported_address(value: &str) -> Option<String> {
     let prefix = trimmed.get(..2)?;
     let body = trimmed.get(2..)?;
     if prefix == "0x" && body.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Some(format!("0x{body}"));
+        let normalized_body: String = body.to_lowercase();
+        return Some(format!("0x{normalized_body}"));
     }
     None
 }
 
+fn format_rabbit_address(address: &str) -> Option<String> {
+    let body = address.strip_prefix("0x")?;
+    if body.len() != 40 || !body.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let lower_body = body.to_ascii_lowercase();
+    let hash = sha3::Keccak256::digest(lower_body.as_bytes());
+    let mut result = String::with_capacity(42);
+    result.push_str("0x");
+    for (i, c) in lower_body.chars().enumerate() {
+        if c.is_ascii_digit() {
+            result.push(c);
+        } else {
+            let nibble = if i % 2 == 0 {
+                hash[i / 2] >> 4
+            } else {
+                hash[i / 2] & 0x0f
+            };
+            if nibble >= 8 {
+                result.push(c.to_ascii_uppercase());
+            } else {
+                result.push(c);
+            }
+        }
+    }
+    Some(result)
+}
+
 fn canonicalize_observed_address(value: &str) -> Option<String> {
-    normalize_supported_address(value)
+    let normalized = normalize_supported_address(value)?;
+    format_rabbit_address(&normalized)
 }
 
 fn is_hex_32(value: &str) -> bool {
@@ -1658,8 +1703,10 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::http::Request;
     use serde_json::json;
     use std::sync::{Mutex, OnceLock};
+    use tower::util::ServiceExt;
 
     fn cors_env_guard() -> std::sync::MutexGuard<'static, ()> {
         static GUARD: OnceLock<Mutex<()>> = OnceLock::new();
@@ -1960,5 +2007,541 @@ mod tests {
         assert!(persisted.contains("0x1111111111111111111111111111111111111111"));
 
         let _ = fs::remove_file(path);
+    }
+
+    // ── Integration tests using Router::oneshot ────────────────────────
+
+    fn make_test_router() -> Router {
+        let path = temp_state_file("integration");
+        let state = test_app_state(path);
+        build_router(state)
+    }
+
+    async fn get_request(router: &Router, path: &str) -> (StatusCode, String) {
+        let req = Request::builder()
+            .uri(path)
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let resp = router.clone().oneshot(req).await.unwrap();
+        let status = resp.status();
+        let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body_str = String::from_utf8(body.to_vec()).unwrap();
+        (status, body_str)
+    }
+
+    #[tokio::test]
+    async fn test_health_endpoint_returns_ok() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/health").await;
+        assert_eq!(status, StatusCode::OK);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["ok"], true);
+        assert_eq!(parsed["service"], "rabbitchain-explorer-backend");
+    }
+
+    #[tokio::test]
+    async fn test_health_endpoint_content_type() {
+        let router = make_test_router();
+        let req = Request::builder()
+            .uri("/health")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let resp = router.clone().oneshot(req).await.unwrap();
+        let ct = resp
+            .headers()
+            .get(axum::http::header::CONTENT_TYPE)
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert!(ct.starts_with("application/json"));
+    }
+
+    #[tokio::test]
+    async fn test_accounts_invalid_address_returns_400() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/accounts/badaddr").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "bad_request");
+        assert!(parsed["message"].is_string());
+    }
+
+    #[tokio::test]
+    async fn test_accounts_valid_address_rejects_rpc_unreachable() {
+        let router = make_test_router();
+        let (status, body) =
+            get_request(&router, "/api/accounts/0x1111111111111111111111111111111111111111")
+                .await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "rpc_error");
+    }
+
+    #[tokio::test]
+    async fn test_compute_invalid_tx_id_returns_400() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/compute/not-a-hex-id").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "bad_request");
+    }
+
+    #[tokio::test]
+    async fn test_compute_valid_hex_rejects_rpc_unreachable() {
+        let router = make_test_router();
+        let valid_hex: String = std::iter::repeat('0').take(64).collect();
+        let (status, body) = get_request(&router, &format!("/api/compute/0x{valid_hex}")).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "rpc_error");
+    }
+
+    #[tokio::test]
+    async fn test_blocks_invalid_number_returns_400() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/blocks/latest").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "bad_request");
+    }
+
+    #[tokio::test]
+    async fn test_blocks_valid_number_rejects_rpc_unreachable() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/blocks/0").await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "rpc_error");
+    }
+
+    #[tokio::test]
+    async fn test_object_invalid_id_returns_400() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/objects/bad-id").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "bad_request");
+    }
+
+    #[tokio::test]
+    async fn test_tx_invalid_id_returns_400() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/tx/bad-id").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "bad_request");
+    }
+
+    #[tokio::test]
+    async fn test_debug_cache_returns_json() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/debug/cache").await;
+        assert_eq!(status, StatusCode::OK);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert!(parsed["ttl_secs"].is_number());
+        assert!(parsed["network_stats"].is_object());
+        assert!(parsed["block_pages"].is_object());
+        assert!(parsed["block_ranges"].is_object());
+        assert!(parsed["domains"].is_object());
+    }
+
+    #[tokio::test]
+    async fn test_network_health_endpoint_returns_json() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/network/health").await;
+        assert_eq!(status, StatusCode::OK);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert!(parsed["backend_ok"].is_boolean());
+        assert!(parsed["rpc_latency_ms"].is_number());
+        assert!(parsed["checked_at_unix"].is_number());
+        assert!(parsed["detail"].is_string());
+    }
+
+    #[tokio::test]
+    async fn test_list_recent_compute_returns_json() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/compute/recent").await;
+        assert_eq!(status, StatusCode::OK);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert!(parsed["observed_at_unix"].is_number());
+        assert!(parsed["window_limit"].is_number());
+        assert!(parsed["items"].is_array());
+    }
+
+    #[tokio::test]
+    async fn test_list_hot_addresses_returns_json() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/activity/hot-addresses").await;
+        assert_eq!(status, StatusCode::OK);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert!(parsed["observed_at_unix"].is_number());
+        assert!(parsed["items"].is_array());
+    }
+
+    #[tokio::test]
+    async fn test_api_error_into_response_maps_codes() {
+        let not_found = ApiError {
+            code: "not_found",
+            message: "missing".to_string(),
+        };
+        let (parts, _) = not_found.into_response().into_parts();
+        assert_eq!(parts.status, StatusCode::NOT_FOUND);
+
+        let bad_req = ApiError {
+            code: "bad_request",
+            message: "invalid".to_string(),
+        };
+        let (parts, _) = bad_req.into_response().into_parts();
+        assert_eq!(parts.status, StatusCode::BAD_REQUEST);
+
+        let other = ApiError {
+            code: "rpc_error",
+            message: "fail".to_string(),
+        };
+        let (parts, _) = other.into_response().into_parts();
+        assert_eq!(parts.status, StatusCode::BAD_GATEWAY);
+    }
+
+    #[tokio::test]
+    async fn test_is_hex_32_boundary_conditions() {
+        assert!(is_hex_32(
+            "0x0000000000000000000000000000000000000000000000000000000000000000"
+        ));
+        assert!(!is_hex_32(
+            "0x000000000000000000000000000000000000000000000000000000000000000"
+        ));
+        assert!(!is_hex_32(
+            "0000000000000000000000000000000000000000000000000000000000000000"
+        ));
+        assert!(!is_hex_32(
+            "0x00000000000000000000000000000000000000000000000000000000000000gg"
+        ));
+    }
+
+    #[tokio::test]
+    async fn test_normalize_supported_address_edge_cases() {
+        let input = "  0x1111111111111111111111111111111111111111  ";
+        assert_eq!(
+            normalize_supported_address(input),
+            Some("0x1111111111111111111111111111111111111111".to_string())
+        );
+        assert_eq!(
+            normalize_supported_address("0xAbCdEfAbCdEfAbCdEfAbCdEfAbCdEfAbCdEfAbCd"),
+            Some("0xabcdefabcdefabcdefabcdefabcdefabcdefabcd".to_string())
+        );
+        assert_eq!(
+            normalize_supported_address("0x111111111111111111111111111111111111111"),
+            None
+        );
+        assert_eq!(
+            normalize_supported_address("0x11111111111111111111111111111111111111111"),
+            None
+        );
+        assert_eq!(
+            normalize_supported_address("0xGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG"),
+            None
+        );
+        assert_eq!(normalize_supported_address(""), None);
+        assert_eq!(normalize_supported_address("0x"), None);
+    }
+
+    #[tokio::test]
+    async fn test_normalize_number_param_edge_cases() {
+        assert_eq!(normalize_number_param("0").unwrap(), "0x0");
+        assert_eq!(
+            normalize_number_param("18446744073709551615").unwrap(),
+            "0xffffffffffffffff"
+        );
+        assert_eq!(normalize_number_param("0xDEAD").unwrap(), "0xDEAD");
+        assert!(normalize_number_param("-1").is_err());
+        assert!(normalize_number_param(" 15 ").is_err());
+    }
+
+    #[tokio::test]
+    async fn test_parse_rabbit_block_null_returns_none() {
+        assert!(parse_rabbit_block(&Value::Null).is_none());
+    }
+
+    #[tokio::test]
+    async fn test_parse_rabbit_block_missing_fields_returns_none() {
+        let incomplete = json!({
+            "hash": "0xaaaa",
+            "timestamp": 100
+        });
+        assert!(parse_rabbit_block(&incomplete).is_none());
+    }
+
+    #[test]
+    fn test_cached_value_get_if_fresh_within_ttl() {
+        let instant = Instant::now();
+        let cached = CachedValue {
+            value: 42u64,
+            created_at: instant,
+        };
+        assert_eq!(cached.get_if_fresh(), Some(42u64));
+    }
+
+    #[test]
+    fn test_cached_value_get_if_fresh_after_ttl() {
+        let stale = Instant::now() - Duration::from_secs(CACHE_TTL_SECS + 1);
+        let cached = CachedValue {
+            value: 42u64,
+            created_at: stale,
+        };
+        assert!(cached.get_if_fresh().is_none());
+    }
+
+    #[test]
+    fn test_current_unix_secs_returns_positive() {
+        assert!(current_unix_secs() > 0);
+    }
+
+    #[test]
+    fn test_build_cors_layer_empty_string() {
+        let _guard = cors_env_guard();
+        std::env::set_var("RABBIT_EXPLORER_ALLOWED_ORIGINS", "");
+        assert!(build_cors_layer().expect("should parse").is_none());
+        std::env::remove_var("RABBIT_EXPLORER_ALLOWED_ORIGINS");
+    }
+
+    #[test]
+    fn test_build_cors_layer_single_origin() {
+        let _guard = cors_env_guard();
+        std::env::set_var("RABBIT_EXPLORER_ALLOWED_ORIGINS", "https://example.com");
+        assert!(build_cors_layer().expect("should parse").is_some());
+        std::env::remove_var("RABBIT_EXPLORER_ALLOWED_ORIGINS");
+    }
+
+    #[tokio::test]
+    async fn test_load_activity_missing_file() {
+        let path = std::env::temp_dir().join("nonexistent-rabbit-state.json");
+        let activity = load_activity(path).await;
+        assert!(activity.recent_compute.is_empty());
+        assert!(activity.hot_addresses.is_empty());
+    }
+
+    #[test]
+    fn test_aggregate_miner_stats_empty_input() {
+        let blocks: Vec<ExplorerBlock> = vec![];
+        assert!(aggregate_miner_stats(&blocks).is_empty());
+    }
+
+    #[test]
+    fn test_aggregate_miner_stats_single_block() {
+        let blocks = vec![ExplorerBlock {
+            number: 1,
+            number_hex: "0x1".to_string(),
+            hash: "0xha".to_string(),
+            parent_hash: "0xph".to_string(),
+            timestamp: 100,
+            difficulty: "0x1".to_string(),
+            nonce: 1,
+            miner: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
+            tx_count: 5,
+            extra_data: None,
+        }];
+        let stats = aggregate_miner_stats(&blocks);
+        assert_eq!(stats.len(), 1);
+        assert_eq!(stats[0].blocks_mined, 1);
+        assert_eq!(stats[0].share_of_window, 1.0);
+    }
+
+    // ── Additional integration tests ────────────────────────────────────
+
+    #[tokio::test]
+    async fn test_blocks_by_number_returns_rpc_error_when_unreachable() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/blocks/1").await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "rpc_error");
+    }
+
+    #[tokio::test]
+    async fn test_blocks_by_hex_number_returns_rpc_error_when_unreachable() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/blocks/0x1").await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "rpc_error");
+    }
+
+    #[tokio::test]
+    async fn test_miners_invalid_address_returns_400() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/miners/badaddr").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "bad_request");
+    }
+
+    #[tokio::test]
+    async fn test_txs_recent_returns_rpc_error_when_unreachable() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/txs/recent").await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "rpc_error");
+    }
+
+    #[tokio::test]
+    async fn test_domains_valid_id_returns_rpc_error() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/domains/1").await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "rpc_error");
+    }
+
+    // ── format_rabbit_address tests ─────────────────────────────────────
+
+    #[test]
+    fn test_format_rabbit_address_all_digits_returns_lowercase() {
+        let addr = "0x1111111111111111111111111111111111111111";
+        assert_eq!(
+            format_rabbit_address(addr),
+            Some("0x1111111111111111111111111111111111111111".to_string())
+        );
+    }
+
+    #[test]
+    fn test_format_rabbit_address_all_zeros_returns_lowercase() {
+        let addr = "0x0000000000000000000000000000000000000000";
+        assert_eq!(
+            format_rabbit_address(addr),
+            Some("0x0000000000000000000000000000000000000000".to_string())
+        );
+    }
+
+    #[test]
+    fn test_format_rabbit_address_mixed_case_input_normalizes_to_checksum() {
+        let addr_lower = "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed";
+        let result = format_rabbit_address(addr_lower);
+        assert!(result.is_some());
+        let result = result.unwrap();
+        assert_eq!(result.len(), 42);
+        assert!(result.starts_with("0x"));
+        let body = &result[2..];
+        assert!(body.chars().any(|c| c.is_uppercase()));
+        assert_eq!(body.to_lowercase(), "5aaeb6053f3e94c9b9a09f33669435e7ef1beaed");
+    }
+
+    #[test]
+    fn test_format_rabbit_address_invalid_short_returns_none() {
+        assert_eq!(format_rabbit_address("0x1234"), None);
+    }
+
+    #[test]
+    fn test_format_rabbit_address_invalid_long_returns_none() {
+        assert_eq!(
+            format_rabbit_address("0x000000000000000000000000000000000000000000"),
+            None
+        );
+    }
+
+    #[test]
+    fn test_format_rabbit_address_no_prefix_returns_none() {
+        assert_eq!(
+            format_rabbit_address("1111111111111111111111111111111111111111"),
+            None
+        );
+    }
+
+    #[test]
+    fn test_format_rabbit_address_invalid_hex_returns_none() {
+        assert_eq!(
+            format_rabbit_address("0xGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG"),
+            None
+        );
+    }
+
+    #[test]
+    fn test_format_rabbit_address_uppercase_input_produces_same_as_lowercase_input() {
+        let lower = "0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed";
+        let upper = "0x5AAEB6053F3E94C9B9A09F33669435E7EF1BEAED";
+        assert_eq!(
+            format_rabbit_address(lower),
+            format_rabbit_address(upper),
+        );
+    }
+
+    #[test]
+    fn test_canonicalize_observed_address_now_returns_checksummed() {
+        let result = canonicalize_observed_address("0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed");
+        assert!(result.is_some());
+        let result = result.unwrap();
+        assert_eq!(result.len(), 42);
+        assert!(result.starts_with("0x"));
+        assert!(
+            result[2..].chars().any(|c| c.is_uppercase()),
+            "expected checksummed address to contain uppercase letters, got {result}"
+        );
+    }
+
+    #[test]
+    fn test_format_rabbit_address_deterministic() {
+        let addr1 = format_rabbit_address("0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed");
+        let addr2 = format_rabbit_address("0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed");
+        assert_eq!(addr1, addr2);
+    }
+
+    // ── Search routing tests ──────────────────────────────────────────
+
+    #[tokio::test]
+    async fn test_search_invalid_query_returns_not_found() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/search/not-a-valid-search-term").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "not_found");
+    }
+
+    #[tokio::test]
+    async fn test_search_short_address_returns_not_found() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/search/0x1234").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "not_found");
+    }
+
+    #[tokio::test]
+    async fn test_search_block_number_routes_to_block_rpc() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/search/42").await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "rpc_error");
+    }
+
+    #[tokio::test]
+    async fn test_search_valid_address_routes_to_account_rpc() {
+        let router = make_test_router();
+        let (status, body) =
+            get_request(&router, "/api/search/0x1111111111111111111111111111111111111111").await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "rpc_error");
+    }
+
+    #[tokio::test]
+    async fn test_search_valid_hash_routes_to_tx_rpc() {
+        let router = make_test_router();
+        let valid_hash = format!("0x{:064x}", 42);
+        let (status, body) = get_request(&router, &format!("/api/search/{valid_hash}")).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "rpc_error");
+    }
+
+    #[tokio::test]
+    async fn test_search_hash_too_short_returns_not_found() {
+        let router = make_test_router();
+        let (status, body) = get_request(&router, "/api/search/0x0000").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let parsed: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["code"], "not_found");
     }
 }

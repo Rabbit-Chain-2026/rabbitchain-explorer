@@ -6,7 +6,7 @@ export type NetworkStats = {
   latest_block_timestamp: number | null;
   mining: boolean;
   hashrate: string;
-  gas_price: string;
+  compute_fee: string;
   coinbase: string;
 };
 

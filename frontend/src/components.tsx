@@ -8,7 +8,7 @@ type NetworkLamp = {
 
 type MarketStripStats = {
   latest_block_number: number;
-  gas_price: string;
+  compute_fee: string;
   hashrate: string;
   chain_id?: string | number;
   network_id?: string | number;
@@ -33,7 +33,7 @@ export function Shell({
             <span className="market-item">Chain <b>{stats?.chain_id ?? "-"}</b></span>
             <span className="market-item">Network <b>{stats?.network_id ?? "-"}</b></span>
             <span className="market-item">Latest Block: <b>{stats?.latest_block_number ?? "-"}</b></span>
-            <span className="market-item">Gas Price: <b>{stats?.gas_price ?? "-"}</b></span>
+            <span className="market-item">Fee: <b>{stats?.compute_fee ?? "-"}</b></span>
             <span className="market-item">Hashrate: <b>{stats?.hashrate ?? "-"}</b></span>
           </div>
         </div>

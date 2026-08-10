@@ -200,9 +200,9 @@ function HeroMetrics({ stats }: { stats: NetworkStats | null }) {
           <div className="metric-sub">Derived from node observations</div>
         </div>
         <div className="metric-card">
-          <div className="metric-title">GAS PRICE</div>
-          <div className="metric-value">{stats?.gas_price ?? "-"}</div>
-          <div className="metric-sub">Current fee signal</div>
+          <div className="metric-title">COMPUTE FEE</div>
+          <div className="metric-value">{stats?.compute_fee ?? "-"}</div>
+          <div className="metric-sub">Current compute fee signal</div>
         </div>
         <div className="metric-card">
           <div className="metric-title">BLOCK HISTORY IN RECENT CHECKS</div>
@@ -696,7 +696,7 @@ function BlockDetailPage() {
     <>
       <SearchBar smartRedirect />
       <Section title={`Block #${number}`}>
-        <SectionLead>Block detail, transaction list, and compute payloads for the selected height.</SectionLead>
+        <SectionLead>Block detail, operation list, and compute payloads for the selected height.</SectionLead>
         {error ? <div className="error">{error}</div> : null}
         {!error && blockObj ? (
           <>
@@ -1117,7 +1117,7 @@ function TxsPage() {
     <>
       <SearchBar smartRedirect />
       <Section title="Recent Operations">
-        <SectionLead>Recent compute / transaction activity in a compact table view.</SectionLead>
+        <SectionLead>Recent compute activity in a compact table view.</SectionLead>
         {error ? <div className="error">{error}</div> : null}
         <table className="table">
           <thead>
